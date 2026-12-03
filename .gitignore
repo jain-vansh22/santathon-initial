@@ -1,0 +1,13 @@
+# Python virtual env & caches
+backend/venv/
+**/__pycache__/
+*.pyc
+backend/debug_*.png
+
+# Node & Vite build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
