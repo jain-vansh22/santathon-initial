@@ -179,8 +179,9 @@ export default function App() {
     void request<Preset[]>('/presets', { signal: catalog.signal }).then(setPresets).catch((error: unknown) => {
       if (!catalog.signal.aborted) setCatalogError(error instanceof Error ? error.message : 'Could not load scenarios.')
     })
-    void analyze('kerala')
+    const initialAnalysis = window.setTimeout(() => void analyze('kerala'), 0)
     return () => {
+      window.clearTimeout(initialAnalysis)
       catalog.abort()
       running.current?.abort()
       running.current = null
