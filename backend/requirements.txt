@@ -1,0 +1,9 @@
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+torch==2.15.0
+transformers==5.25.1
+safetensors==0.8.0

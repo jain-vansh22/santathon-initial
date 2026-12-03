@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import math
+import json
+import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass
@@ -68,7 +70,6 @@ _inference_lock = Lock()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    await run_in_threadpool(model_engine._get_model)
     yield
 
 
@@ -161,17 +162,18 @@ def _analysis_payload(
     meters_per_pixel: float,
     imagery_mode: str,
 ) -> dict[str, object]:
+    prepared_before, prepared_after = model_engine._prepare_pair(before, after)
     result = model_engine.analyze_flood_pair(
-        before, after, meters_per_pixel=meters_per_pixel, imagery_mode=imagery_mode
+        prepared_before, prepared_after, meters_per_pixel=meters_per_pixel,
+        imagery_mode=imagery_mode, _already_prepared=True,
     )
-    pre_image, post_image = model_engine._prepare_pair(before, after)
     return {
         "preset_id": preset_id,
         "name": name,
         "meters_per_pixel": meters_per_pixel,
         "images": {
-            "pre_image": _jpeg_uri(pre_image),
-            "post_image": _jpeg_uri(post_image),
+            "pre_image": _jpeg_uri(prepared_before),
+            "post_image": _jpeg_uri(prepared_after),
         },
         **result,
     }
@@ -234,17 +236,52 @@ def analyze_upload(
     meters_per_pixel: Annotated[float, Form()] = 100.0,
     imagery_mode: Annotated[str, Form()] = "auto",
 ) -> dict[str, object]:
+    max_bytes = int(os.getenv("FLOODLENS_MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
+    for upload in (pre_image, post_image):
+        upload.file.seek(0, 2)
+        size = upload.file.tell()
+        upload.file.seek(0)
+        if size > max_bytes:
+            raise HTTPException(status_code=413, detail=f"Each image must be at most {max_bytes} bytes.")
     _validate_options(meters_per_pixel, imagery_mode)
-    with (
-        _inference_lock,
-        _open_upload(pre_image, "pre_image") as before,
-        _open_upload(post_image, "post_image") as after,
-    ):
-        return _analysis_payload(
-            before,
-            after,
-            preset_id=None,
-            name="Uploaded Image Pair",
-            meters_per_pixel=meters_per_pixel,
-            imagery_mode=imagery_mode,
-        )
+    with _open_upload(pre_image, "pre_image") as before:
+        with _open_upload(post_image, "post_image") as after:
+            with _inference_lock:
+                return _analysis_payload(
+                    before,
+                    after,
+                    preset_id=None,
+                    name="Uploaded Image Pair",
+                    meters_per_pixel=meters_per_pixel,
+                    imagery_mode=imagery_mode,
+                )
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/engines")
+def engines() -> dict[str, object]:
+    return {
+        "selected": "rules",
+        "device": "cpu",
+        "engines": {
+            "flood": {"name": "Rules baseline", "available": True, "checkpoint_id": None},
+            "landuse": {"name": "Rule-based estimate", "available": True, "checkpoint_id": None},
+        },
+    }
+
+
+@app.get("/api/metrics")
+def metrics() -> list[dict[str, object]]:
+    root = Path(__file__).resolve().parents[1] / "ml" / "artifacts"
+    records = []
+    if root.exists():
+        for path in sorted(root.glob("*/metrics.json")):
+            try:
+                records.append(json.loads(path.read_text()))
+            except (OSError, json.JSONDecodeError):
+                continue
+    return records

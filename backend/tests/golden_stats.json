@@ -1,0 +1,82 @@
+{
+  "kerala": {
+    "total_area_km2": 2978.6112,
+    "total_flooded_km2": 60.7968,
+    "flooded_percentage": 2.0411123143564356,
+    "cloud_obscured_percentage": 41.93610767326733,
+    "rescue_priority_score": 24.5,
+    "severity_label": "Moderate",
+    "impact_breakdown": [
+      {
+        "class_name": "Permanent Water",
+        "flooded_km2": 0.0,
+        "percent_of_flood": 0.0,
+        "color_hex": "#2449AD"
+      },
+      {
+        "class_name": "Urban / Built-up",
+        "flooded_km2": 3.8447999999999998,
+        "percent_of_flood": 6.324017053529133,
+        "color_hex": "#DC79B7"
+      },
+      {
+        "class_name": "Agriculture / Cropland",
+        "flooded_km2": 48.8304,
+        "percent_of_flood": 80.31738512553292,
+        "color_hex": "#A3D654"
+      },
+      {
+        "class_name": "Dense Vegetation",
+        "flooded_km2": 5.6304,
+        "percent_of_flood": 9.261013737565134,
+        "color_hex": "#19865B"
+      },
+      {
+        "class_name": "Bareland / Other",
+        "flooded_km2": 2.4912,
+        "percent_of_flood": 4.097584083372809,
+        "color_hex": "#D9AB75"
+      }
+    ]
+  },
+  "sutlej": {
+    "total_area_km2": 1117.3888,
+    "total_flooded_km2": 96.352,
+    "flooded_percentage": 8.622960960410557,
+    "cloud_obscured_percentage": 10.515372983870968,
+    "rescue_priority_score": 29.35,
+    "severity_label": "Moderate",
+    "impact_breakdown": [
+      {
+        "class_name": "Permanent Water",
+        "flooded_km2": 0.0,
+        "percent_of_flood": 0.0,
+        "color_hex": "#2449AD"
+      },
+      {
+        "class_name": "Urban / Built-up",
+        "flooded_km2": 1.5936000000000001,
+        "percent_of_flood": 1.6539355695782132,
+        "color_hex": "#DC79B7"
+      },
+      {
+        "class_name": "Agriculture / Cropland",
+        "flooded_km2": 80.608,
+        "percent_of_flood": 83.65991364995018,
+        "color_hex": "#A3D654"
+      },
+      {
+        "class_name": "Dense Vegetation",
+        "flooded_km2": 0.2368,
+        "percent_of_flood": 0.2457655264031883,
+        "color_hex": "#19865B"
+      },
+      {
+        "class_name": "Bareland / Other",
+        "flooded_km2": 13.9136,
+        "percent_of_flood": 14.440385254068415,
+        "color_hex": "#D9AB75"
+      }
+    ]
+  }
+}

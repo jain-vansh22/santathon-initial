@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import os
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -71,8 +72,14 @@ def _get_model() -> tuple[BaseImageProcessor, PreTrainedModel]:
         if _model_bundle is None:
             from transformers import AutoImageProcessor, AutoModel
 
-            processor = AutoImageProcessor.from_pretrained(_MODEL_ID, use_fast=False)
-            model = AutoModel.from_pretrained(_MODEL_ID, use_safetensors=True, use_kernels=False)
+            allow_download = os.getenv("FLOODLENS_ALLOW_DOWNLOAD") == "1"
+            processor = AutoImageProcessor.from_pretrained(
+                _MODEL_ID, use_fast=False, local_files_only=not allow_download
+            )
+            model = AutoModel.from_pretrained(
+                _MODEL_ID, use_safetensors=True, use_kernels=False,
+                local_files_only=not allow_download,
+            )
             model.to(device="cpu").eval()
             _model_bundle = processor, model
         return _model_bundle
@@ -343,6 +350,8 @@ def analyze_flood_pair(
     post_img: Image.Image,
     meters_per_pixel: float = 120.0,
     imagery_mode: str = "auto",
+    *,
+    _already_prepared: bool = False,
 ) -> dict[str, object]:
     """Return new flooding, baseline land use, impact statistics, and PNG overlays.
 
@@ -366,12 +375,26 @@ def analyze_flood_pair(
     ):
         raise ValueError("meters_per_pixel must yield a positive, finite analysis area")
 
-    pre_image, post_image = _prepare_pair(pre_img, post_img)
+    if _already_prepared:
+        pre_image, post_image = pre_img, post_img
+    else:
+        pre_image, post_image = _prepare_pair(pre_img, post_img)
     pre, post = _scene(pre_image), _scene(post_image)
     mode = _detect_mode(pre, post) if imagery_mode == "auto" else imagery_mode
     obscured = pre.cloud | post.cloud
     no_change = np.zeros(pre.value.shape, dtype=np.float32)
-    distance = no_change if obscured.all() else _semantic_change(pre, post)
+    warnings: list[str] = []
+    if obscured.all():
+        distance = no_change
+    else:
+        try:
+            distance = _semantic_change(pre, post)
+        except Exception as exc:
+            distance = no_change
+            warnings.append(
+                "DINOv2 change map unavailable; using a zero change map. "
+                f"Set FLOODLENS_ALLOW_DOWNLOAD=1 to permit download. ({type(exc).__name__})"
+            )
     change = np.clip((distance - 0.04) / 0.34, 0.0, 1.0)
 
     if mode == "false_color":
@@ -408,6 +431,12 @@ def analyze_flood_pair(
         "critical_impact_overlay": _png_uri(_mask_overlay(critical, _CRITICAL_COLOR)),
     }
     return {
+        "engine_used": "rules",
+        "engines": {
+            "flood": {"name": "Rules baseline", "checkpoint_id": None},
+            "landuse": {"name": "Rule-based estimate", "checkpoint_id": None},
+        },
+        "warnings": warnings,
         "imagery_mode_used": mode,
         "stats": {
             "total_area_km2": total_pixels * pixel_area_km2,

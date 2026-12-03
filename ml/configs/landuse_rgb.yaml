@@ -1,0 +1,15 @@
+task: landuse
+in_channels: 3
+num_classes: 5
+encoder: resnet34
+encoder_weights: null
+ignore_index: -1
+seed: 17
+tile_size: 256
+learning_rate: 0.0003
+batch_size: 4
+epochs: 40
+patience: 8
+dataset: Sentinel-2 with ESA WorldCover weak labels (manual local preparation required)
+band_indices: [0, 1, 2]
+class_names: [Permanent Water, Urban / Built-up, Agriculture / Cropland, Dense Vegetation, Bareland / Other]
