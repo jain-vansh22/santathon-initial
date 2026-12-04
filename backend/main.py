@@ -63,8 +63,9 @@ _PRESETS = {
         ),
     )
 }
+_ARTIFACTS = Path(__file__).resolve().parents[1] / "ml" / "artifacts"
 _MAX_CACHE_ENTRIES = 24
-_preset_cache: dict[tuple[str, float, str], bytes] = {}
+_preset_cache: dict[tuple, bytes] = {}
 _inference_lock = Lock()
 
 
@@ -161,11 +162,12 @@ def _analysis_payload(
     name: str,
     meters_per_pixel: float,
     imagery_mode: str,
+    selection,
 ) -> dict[str, object]:
     prepared_before, prepared_after = model_engine._prepare_pair(before, after)
     result = model_engine.analyze_flood_pair(
         prepared_before, prepared_after, meters_per_pixel=meters_per_pixel,
-        imagery_mode=imagery_mode, _already_prepared=True,
+        imagery_mode=imagery_mode, _already_prepared=True, selection=selection,
     )
     return {
         "preset_id": preset_id,
@@ -179,13 +181,23 @@ def _analysis_payload(
     }
 
 
-def _preset_response_body(preset: _Preset, key: tuple[str, float, str]) -> bytes:
+def resolve_engine(engine, allow_smoke):
+    try:
+        return model_engine.cnn_engine.select(engine, allow_smoke)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _preset_response_body(preset, meters_per_pixel, imagery_mode, engine, allow_smoke) -> bytes:
     with _inference_lock:
+        selection = resolve_engine(engine, allow_smoke)
+        model, warnings = selection
+        key = (preset.id, meters_per_pixel, imagery_mode, model.info["checkpoint_id"] if model else None,
+               model.flip if model else False, str(model.device) if model else "cpu", tuple(warnings))
         cached = _preset_cache.get(key)
         if cached is not None:
             return cached
 
-        _, meters_per_pixel, imagery_mode = key
         with (
             Image.open(_SAMPLES / preset.pre_filename) as before,
             Image.open(_SAMPLES / preset.post_filename) as after,
@@ -196,7 +208,7 @@ def _preset_response_body(preset: _Preset, key: tuple[str, float, str]) -> bytes
                 preset_id=preset.id,
                 name=preset.name,
                 meters_per_pixel=meters_per_pixel,
-                imagery_mode=imagery_mode,
+                imagery_mode=imagery_mode, selection=selection,
             )
 
         # Cache the JSON bytes so hits skip serialization of the image data URIs.
@@ -217,15 +229,14 @@ async def analyze_preset(
     preset: Annotated[_Preset, Depends(_lookup_preset)],
     meters_per_pixel: float | None = None,
     imagery_mode: str | None = None,
+    engine: str = "auto",
+    allow_smoke: bool = False,
 ) -> Response:
     scale = preset.meters_per_pixel if meters_per_pixel is None else meters_per_pixel
     mode = preset.imagery_mode if imagery_mode is None else imagery_mode
     _validate_options(scale, mode)
 
-    key = (preset.id, scale, mode)
-    body = _preset_cache.get(key)
-    if body is None:
-        body = await run_in_threadpool(_preset_response_body, preset, key)
+    body = await run_in_threadpool(_preset_response_body, preset, scale, mode, engine, allow_smoke)
     return Response(content=body, media_type="application/json")
 
 
@@ -235,6 +246,8 @@ def analyze_upload(
     post_image: Annotated[UploadFile, File()],
     meters_per_pixel: Annotated[float, Form()] = 100.0,
     imagery_mode: Annotated[str, Form()] = "auto",
+    engine: Annotated[str, Form()] = "auto",
+    allow_smoke: Annotated[bool, Form()] = False,
 ) -> dict[str, object]:
     max_bytes = int(os.getenv("FLOODLENS_MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
     for upload in (pre_image, post_image):
@@ -253,7 +266,7 @@ def analyze_upload(
                     preset_id=None,
                     name="Uploaded Image Pair",
                     meters_per_pixel=meters_per_pixel,
-                    imagery_mode=imagery_mode,
+                    imagery_mode=imagery_mode, selection=resolve_engine(engine, allow_smoke),
                 )
 
 
@@ -264,19 +277,12 @@ def health() -> dict[str, str]:
 
 @app.get("/api/engines")
 def engines() -> dict[str, object]:
-    return {
-        "selected": "rules",
-        "device": "cpu",
-        "engines": {
-            "flood": {"name": "Rules baseline", "available": True, "checkpoint_id": None},
-            "landuse": {"name": "Rule-based estimate", "available": True, "checkpoint_id": None},
-        },
-    }
+    return model_engine.cnn_engine.metadata(*model_engine.cnn_engine.select())
 
 
 @app.get("/api/metrics")
 def metrics() -> list[dict[str, object]]:
-    root = Path(__file__).resolve().parents[1] / "ml" / "artifacts"
+    root = _ARTIFACTS
     records = []
     if root.exists():
         for path in sorted(root.glob("*/metrics.json")):

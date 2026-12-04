@@ -4,6 +4,9 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: [{ find: /^events$/, replacement: 'events/' }],
+  },
   server: { port: 5173, strictPort: true },
   build: {
     rolldownOptions: {

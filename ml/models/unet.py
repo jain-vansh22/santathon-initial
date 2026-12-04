@@ -40,3 +40,12 @@ class UNet(nn.Module):
         decoded = self.dec2(torch.cat((self.up2(center), second), dim=1))
         decoded = self.dec1(torch.cat((self.up1(decoded), first), dim=1))
         return self.head(decoded)
+
+
+def flood_unet(config, *, initialize_encoder=False):
+    """Restoring a checkpoint always constructs an uninitialized encoder."""
+    import segmentation_models_pytorch as smp
+
+    return smp.Unet(encoder_name=config["encoder"],
+                    encoder_weights=config["encoder_weights"] if initialize_encoder else None,
+                    in_channels=len(config["bands"]), classes=1, activation=None)

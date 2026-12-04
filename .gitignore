@@ -24,3 +24,5 @@ frontend/dist/
 # OS / Editor junk
 .DS_Store
 Thumbs.db
+ml/artifacts/*/metrics.json
+ml/artifacts/*/*.tmp

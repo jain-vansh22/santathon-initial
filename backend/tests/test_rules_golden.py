@@ -20,6 +20,6 @@ def test_rules_baseline_matches_zero_change_golden(monkeypatch):
     for scene, prefix, scale in (("kerala", "kl", 120.0), ("sutlej", "st", 80.0)):
         with Image.open(samples / f"{prefix}-before.jpg") as before:
             with Image.open(samples / f"{prefix}-after.jpg") as after:
-                stats = model_engine.analyze_flood_pair(before, after, scale)["stats"]
+                stats = model_engine.analyze_flood_pair(before, after, scale, selection=(None, []))["stats"]
         stats.pop("inference_time_sec")
         assert stats == golden[scene]

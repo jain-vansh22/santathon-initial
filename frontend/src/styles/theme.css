@@ -1,0 +1,12 @@
+:root {
+  --bg: #0a0d16;
+  --bg-raised: #111623;
+  --bg-glass: rgba(255, 255, 255, 0.06);
+  --bg-glass-border: rgba(255, 255, 255, 0.1);
+  --text: #e9ebf1;
+  --text-dim: #8e96ab;
+  --text-faint: #5b6377;
+  --horizon: #d8b9a2;
+  --water: #6f9bb8;
+  --font-sans: "Inter Tight", Inter, "Segoe UI", sans-serif;
+}

@@ -10,6 +10,8 @@ learning_rate: 0.0003
 batch_size: 4
 epochs: 40
 patience: 8
-dataset: Sen1Floods11 (manual local preparation required)
-band_indices: [0, 1, 2]
+dataset: Sen1Floods11-v1.1
+bands: [B4, B3, B2]
+threshold: 0.5
+workers: 2
 class_names: [water]

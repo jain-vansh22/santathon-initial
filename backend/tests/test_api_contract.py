@@ -9,7 +9,9 @@ import main
 import model_engine
 
 
-def test_offline_health_and_metrics_routes():
+def test_offline_health_and_metrics_routes(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "_ARTIFACTS", tmp_path)
+    monkeypatch.setattr(model_engine.cnn_engine, "WEIGHTS", tmp_path)
     with TestClient(main.app) as client:
         assert client.get("/api/health").json() == {"status": "ok"}
         assert client.get("/api/metrics").json() == []
@@ -24,7 +26,7 @@ def test_preset_keeps_legacy_fields_and_reports_rules(monkeypatch):
     )
     main._preset_cache.clear()
     with TestClient(main.app) as client:
-        response = client.post("/api/analyze/preset/kerala")
+        response = client.post("/api/analyze/preset/kerala?engine=rules")
     assert response.status_code == 200
     body = response.json()
     assert {"preset_id", "name", "meters_per_pixel", "images", "imagery_mode_used",

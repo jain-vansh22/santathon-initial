@@ -1,7 +1,6 @@
 """CPU flood and land-use mapping for co-registered RGB satellite images.
 
-Requires Pillow, NumPy, OpenCV, CPU PyTorch, and Transformers. The first
-request loads facebook/dinov2-small and may download it from Hugging Face.
+Optional local CNN for water. Rules can use cached DINOv2 change features.
 Land-use classes are spectral and texture estimates from rendered imagery.
 """
 
@@ -23,6 +22,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from PIL import Image, ImageOps
+
+if __package__:
+    from . import cnn_engine
+else:
+    # Preserve the original "cd backend && uvicorn main:app" entry point.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import cnn_engine
 
 if TYPE_CHECKING:
     from transformers import BaseImageProcessor, PreTrainedModel
@@ -352,6 +359,7 @@ def analyze_flood_pair(
     imagery_mode: str = "auto",
     *,
     _already_prepared: bool = False,
+    selection=None,
 ) -> dict[str, object]:
     """Return new flooding, baseline land use, impact statistics, and PNG overlays.
 
@@ -382,30 +390,46 @@ def analyze_flood_pair(
     pre, post = _scene(pre_image), _scene(post_image)
     mode = _detect_mode(pre, post) if imagery_mode == "auto" else imagery_mode
     obscured = pre.cloud | post.cloud
-    no_change = np.zeros(pre.value.shape, dtype=np.float32)
-    warnings: list[str] = []
-    if obscured.all():
-        distance = no_change
+    model, warnings = selection if selection is not None else cnn_engine.select()
+    warnings = list(warnings)
+    uncertainty = None
+    if model is not None:
+        before, after = model.predict(pre.rgb), model.predict(post.rgb)
+        threshold = model.info["threshold"]
+        pre_water, post_water = before > threshold, after > threshold
+        flooded = post_water & ~pre_water & ~obscured
+        # Highlight ambiguity on either date. No claim of calibrated uncertainty.
+        ambiguity = 1 - np.minimum(np.abs(2 * before - 1), np.abs(2 * after - 1))
+        rgba = np.zeros((*obscured.shape, 4), dtype=np.uint8)
+        rgba[..., :3] = [255, 185, 50]
+        rgba[..., 3] = np.where(obscured, 0, np.clip(ambiguity, 0, 1) * 225)
+        uncertainty = _png_uri(rgba)
+        if mode == "false_color":
+            warnings.append("False-color channels differ from the training RGB bands.")
     else:
-        try:
-            distance = _semantic_change(pre, post)
-        except Exception as exc:
+        no_change = np.zeros(pre.value.shape, dtype=np.float32)
+        if obscured.all():
             distance = no_change
-            warnings.append(
-                "DINOv2 change map unavailable; using a zero change map. "
-                f"Set FLOODLENS_ALLOW_DOWNLOAD=1 to permit download. ({type(exc).__name__})"
-            )
-    change = np.clip((distance - 0.04) / 0.34, 0.0, 1.0)
+        else:
+            try:
+                distance = _semantic_change(pre, post)
+            except Exception as exc:
+                distance = no_change
+                warnings.append(
+                    "DINOv2 change map unavailable; using a zero change map. "
+                    f"Set FLOODLENS_ALLOW_DOWNLOAD=1 to permit download. ({type(exc).__name__})"
+                )
+        change = np.clip((distance - 0.04) / 0.34, 0.0, 1.0)
 
-    if mode == "false_color":
-        pre_water = _false_color_water(pre)
-        post_water = _false_color_post_water(pre, post, change)
-    else:
-        pre_water = _dark_true_color_water(pre) | _muddy_water(pre, pre.cloud, no_change)
-        post_water = _dark_true_color_water(post) | _muddy_water(post, obscured, change)
+        if mode == "false_color":
+            pre_water = _false_color_water(pre)
+            post_water = _false_color_post_water(pre, post, change)
+        else:
+            pre_water = _dark_true_color_water(pre) | _muddy_water(pre, pre.cloud, no_change)
+            post_water = _dark_true_color_water(post) | _muddy_water(post, obscured, change)
 
+        flooded = _clean_flood(post_water & ~pre_water & ~obscured)
     classes = _baseline_land_use(pre, pre_water, mode)
-    flooded = _clean_flood(post_water & ~pre_water & ~obscured)
     critical = flooded & ((classes == _URBAN) | (classes == _CROPLAND))
     flood_counts = np.bincount(classes[flooded], minlength=len(_LAND_CLASSES))
     flooded_pixels = int(flood_counts.sum())
@@ -426,16 +450,14 @@ def analyze_flood_pair(
         *_LAND_CLASSES, ("New Flood", _FLOOD_COLOR), ("Critical Impact", _CRITICAL_COLOR)
     )
     overlays = {
+        "uncertainty_overlay": uncertainty,
         "land_use_overlay": _png_uri(_land_overlay(classes)),
         "flood_overlay": _png_uri(_mask_overlay(flooded, _FLOOD_COLOR)),
         "critical_impact_overlay": _png_uri(_mask_overlay(critical, _CRITICAL_COLOR)),
     }
     return {
-        "engine_used": "rules",
-        "engines": {
-            "flood": {"name": "Rules baseline", "checkpoint_id": None},
-            "landuse": {"name": "Rule-based estimate", "checkpoint_id": None},
-        },
+        "engine_used": "cnn" if model else "rules",
+        "engines": cnn_engine.metadata(model, warnings)["engines"],
         "warnings": warnings,
         "imagery_mode_used": mode,
         "stats": {

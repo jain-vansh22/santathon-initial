@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { PointerEvent, SyntheticEvent } from 'react'
 import type { AnalysisResult, OverlayKey, OverlayVisibility } from '../types'
 
-const overlayOrder: OverlayKey[] = ['land_use_overlay', 'flood_overlay', 'critical_impact_overlay']
+const overlayOrder: OverlayKey[] = ['land_use_overlay', 'flood_overlay', 'critical_impact_overlay', 'uncertainty_overlay']
 
 interface Props {
   result: AnalysisResult
@@ -30,8 +30,8 @@ export default function CompareViewer({ result, visibility, opacity }: Props) {
   }
 
   function overlays() {
-    return overlayOrder.filter((key) => visibility[key]).map((key) => (
-      <img key={key} className="raster" src={result.overlays[key]} alt="" aria-hidden="true"
+    return overlayOrder.filter((key) => visibility[key] && result.overlays[key]).map((key) => (
+      <img key={key} className="raster" src={result.overlays[key] ?? undefined} alt="" aria-hidden="true"
         draggable={false} style={{ opacity: opacity / 100 }} />
     ))
   }
@@ -39,13 +39,13 @@ export default function CompareViewer({ result, visibility, opacity }: Props) {
   return (
     <section className="panel viewer" aria-label="Satellite comparison">
       <div className="viewer-toolbar">
-        <h2><ScanLine size={17} /> Satellite comparison</h2>
+        <h2><ScanLine size={17} /> Before and after</h2>
         <div className="view-switch" role="group" aria-label="Comparison view">
           <button type="button" aria-pressed={view === 'swipe'} onClick={() => setView('swipe')}>
-            <ArrowLeftRight size={15} /> Swipe Comparison
+            <ArrowLeftRight size={15} /> Swipe
           </button>
           <button type="button" aria-pressed={view === 'side'} onClick={() => setView('side')}>
-            <Columns2 size={15} /> Side-by-Side
+            <Columns2 size={15} /> Side by side
           </button>
         </div>
       </div>
@@ -64,8 +64,8 @@ export default function CompareViewer({ result, visibility, opacity }: Props) {
             <img className="raster" src={result.images.pre_image} alt="Pre-flood satellite image" draggable={false}
               style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }} />
             {overlays()}
-            <span className="map-label left-3">PRE-FLOOD</span>
-            <span className="map-label right-3">POST-FLOOD</span>
+            <span className="map-label left-3">Before</span>
+            <span className="map-label right-3">After</span>
             <input className="sr-only divider-input" type="range" min={0} max={100} step={1}
               value={Math.round(position)} aria-label="Comparison divider" aria-valuetext={`${Math.round(position)}% pre-flood`}
               onChange={(event) => setPosition(event.currentTarget.valueAsNumber)} />
@@ -78,19 +78,19 @@ export default function CompareViewer({ result, visibility, opacity }: Props) {
             <div className="map-frame" style={frameStyle}>
               <img className="raster" src={result.images.pre_image} alt="Pre-flood satellite image" draggable={false} />
               {visibility.land_use_overlay && <img className="raster" src={result.overlays.land_use_overlay} alt="" style={{ opacity: opacity / 100 }} />}
-              <span className="map-label left-3">PRE-FLOOD</span>
+              <span className="map-label left-3">Before</span>
             </div>
             <div className="map-frame" style={frameStyle}>
               <img className="raster" src={result.images.post_image} alt="Post-flood satellite image" onLoad={measure} draggable={false} />
               {overlays()}
-              <span className="map-label left-3">POST-FLOOD</span>
+              <span className="map-label left-3">After</span>
             </div>
           </div>
         )}
       </div>
 
       <div className="viewer-footer">
-        <span>{view === 'swipe' ? 'Drag the divider to compare' : 'Aligned before and after imagery'}</span>
+        <span>{view === 'swipe' ? 'Drag the handle to compare images' : 'Images are shown side by side'}</span>
         {measured && <span>{size.width} × {size.height} px · {result.meters_per_pixel.toFixed(2)} m/px</span>}
       </div>
     </section>

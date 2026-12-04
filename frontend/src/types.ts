@@ -42,11 +42,18 @@ export interface AnalysisResult {
   name: string
   meters_per_pixel: number
   images: { pre_image: string; post_image: string }
+  engine_used?: string
+  engines?: {
+    flood: { name: string; checkpoint_id: string | null }
+    landuse?: { name: string; checkpoint_id: string | null }
+  }
+  warnings?: string[]
   imagery_mode_used: DetectedImageryMode
   stats: AnalysisStats
   legend: { label: string; color_hex: string }[]
   overlays: {
     land_use_overlay: string
+    uncertainty_overlay?: string | null
     flood_overlay: string
     critical_impact_overlay: string
   }
